@@ -17,6 +17,7 @@ import matplotlib.pyplot as plt
 import numpy as np
 import seaborn as sns
 from matplotlib.gridspec import GridSpec
+from PIL import Image
 
 from utils.metrics import better_percentage
 
@@ -26,6 +27,7 @@ __all__ = [
     "get_corrected_color", "get_corrected_color_name", "get_corrected_color_v2",
     "add_sig_bar_strip",
     "make_performance_swarmplot", "make_performance_swarmplot_with_stats",
+    "cap_megapixels",
 ]
 
 #: Colormap family per Granger-causality label.
@@ -363,3 +365,15 @@ def make_performance_swarmplot_with_stats(
     fig.suptitle(title, y=title_offset)
     fig.tight_layout(rect=[0, 0, 1, 1] if stats_matrix is not None else None)
     return fig, ax, df
+
+
+def cap_megapixels(path, max_mp=40, dpi=1200):
+    """Downscale the image at `path` in place to at most `max_mp` megapixels and tag it at `dpi`."""
+    limit, Image.MAX_IMAGE_PIXELS = Image.MAX_IMAGE_PIXELS, None  # 1200-dpi figures trip PIL's decompression-bomb check
+    try:
+        with Image.open(path) as im:
+            scale = min(1.0, (max_mp * 1e6 / (im.width * im.height)) ** 0.5)
+            out = im.resize((int(im.width * scale), int(im.height * scale)), Image.LANCZOS)
+    finally:
+        Image.MAX_IMAGE_PIXELS = limit
+    out.save(path, dpi=(dpi, dpi))
