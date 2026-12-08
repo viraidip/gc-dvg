@@ -368,11 +368,11 @@ def make_performance_swarmplot_with_stats(
 
 
 def cap_megapixels(path, max_mp=40, dpi=1200):
-    """Downscale the image at `path` in place to at most `max_mp` megapixels and tag it at `dpi`."""
+    """Downscale the image at `path` in place to fewer than `max_mp` megapixels and tag it at `dpi`."""
     limit, Image.MAX_IMAGE_PIXELS = Image.MAX_IMAGE_PIXELS, None  # 1200-dpi figures trip PIL's decompression-bomb check
     try:
         with Image.open(path) as im:
-            scale = min(1.0, (max_mp * 1e6 / (im.width * im.height)) ** 0.5)
+            scale = min(1.0, ((max_mp * 1e6 - 1) / (im.width * im.height)) ** 0.5)
             out = im.resize((int(im.width * scale), int(im.height * scale)), Image.LANCZOS)
     finally:
         Image.MAX_IMAGE_PIXELS = limit
