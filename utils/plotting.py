@@ -12,6 +12,10 @@ between notebooks. They are unified here; the style differences are exposed as
 keyword arguments so every notebook keeps rendering exactly as before.
 """
 
+import math
+import os
+import re
+
 import matplotlib.colors as mc
 import matplotlib.pyplot as plt
 import numpy as np
@@ -27,7 +31,7 @@ __all__ = [
     "get_corrected_color", "get_corrected_color_name", "get_corrected_color_v2",
     "add_sig_bar_strip",
     "make_performance_swarmplot", "make_performance_swarmplot_with_stats",
-    "cap_megapixels",
+    "cap_megapixels", "stack_eps",
 ]
 
 #: Colormap family per Granger-causality label.
@@ -377,3 +381,31 @@ def cap_megapixels(path, max_mp=40, dpi=1200):
     finally:
         Image.MAX_IMAGE_PIXELS = limit
     out.save(path, dpi=(dpi, dpi), compression='tiff_lzw')
+
+
+def stack_eps(paths, out, gap=120, dpi=1200):
+    """Stack EPS panels top-to-bottom (left-aligned) into one vector EPS, like stack_panels; `gap` is in pixels at `dpi`."""
+    panels = []
+    for path in paths:
+        with open(path, 'rb') as f:
+            body = f.read()
+        box = re.search(rb'^%%BoundingBox:\s*([-\d.]+)\s+([-\d.]+)\s+([-\d.]+)\s+([-\d.]+)', body, re.M)
+        llx, lly, urx, ury = map(float, box.groups())
+        panels.append((os.path.basename(path), body, llx, lly, urx - llx, ury - lly))
+    gap = gap * 72 / dpi
+    width = max(w for *_, w, _ in panels)
+    height = sum(h for *_, h in panels) + gap * (len(panels) - 1)
+    with open(out, 'wb') as f:
+        # BeginEPSF/EndEPSF is Adobe's recipe for embedding one EPS in another
+        f.write(f'%!PS-Adobe-3.0 EPSF-3.0\n%%BoundingBox: 0 0 {math.ceil(width)} {math.ceil(height)}\n%%EndComments\n'
+                '/BeginEPSF {/b4_Inc_state save def /dict_count countdictstack def /op_count count 1 sub def '
+                'userdict begin /showpage {} def} bind def\n'
+                '/EndEPSF {count op_count sub {pop} repeat countdictstack dict_count sub {end} repeat '
+                'b4_Inc_state restore} bind def\n'.encode())
+        top = height
+        for name, body, llx, lly, w, h in panels:
+            f.write(f'BeginEPSF\n{-llx:g} {top - h - lly:g} translate\n%%BeginDocument: {name}\n'.encode())
+            f.write(body)
+            f.write(b'\n%%EndDocument\nEndEPSF\n')
+            top -= h + gap
+        f.write(b'showpage\n%%EOF\n')
